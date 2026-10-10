@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print QR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 20px;color:#14213d;text-align:center}
+  h1{font-size:1.4rem;margin:0 0 6px}
+  p{color:#556;line-height:1.5}
+  #qr{display:inline-block;padding:16px;background:#fff;border:1px solid #ddd;border-radius:10px;margin:16px 0}
+  button{padding:12px 18px;font-size:1rem;border:0;border-radius:8px;background:#14213d;color:#fff;cursor:pointer}
+  #link{word-break:break-all;font-weight:600}
+  @media print{button,p{display:none}#qr{border:0}}
+</style>
+</head>
+<body>
+<h1>Scan to print</h1>
+<p>Photos and documents. Collect from the printer.</p>
+<div id="qr"></div>
+<p id="link"></p>
+<button onclick="window.print()">Print this QR</button>
+<script>
+  const url = location.origin + '/';
+  new QRCode(document.getElementById('qr'), { text: url, width: 280, height: 280, correctLevel: QRCode.CorrectLevel.M });
+  document.getElementById('link').textContent = url;
+</script>
+</body>
+</html>

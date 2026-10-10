@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Print here</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{
+  --paper:#f4f7fa; --card:#fff; --ink:#14213d; --muted:#5b6578; --line:#d9e0ea;
+  --c:#00a6d6; --m:#d6246e; --y:#f5c400; --k:#14213d;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Bricolage Grotesque',system-ui,-apple-system,Segoe UI,sans-serif;background:var(--paper);color:var(--ink);
+  min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:20px 16px 120px}
+header{display:flex;align-items:center;gap:12px;margin:8px 0 20px}
+.drops{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:34px;height:34px;flex:none}
+.drops i{border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.drops i:nth-child(1){background:var(--c)}.drops i:nth-child(2){background:var(--m)}
+.drops i:nth-child(3){background:var(--y)}.drops i:nth-child(4){background:var(--k)}
+h1{font-size:1.5rem;font-weight:800;margin:0;letter-spacing:-.02em}
+header p{margin:2px 0 0;color:var(--muted);font-size:.9rem}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:#e6ecf3;border-radius:12px;padding:4px;margin-bottom:14px}
+.tabs button{border:0;background:none;padding:12px;font:inherit;font-weight:600;color:var(--muted);border-radius:9px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(20,33,61,.15)}
+.drop{display:block;border:2px dashed #aab6c8;border-radius:var(--r);background:var(--card);padding:30px 16px;text-align:center;cursor:pointer}
+.drop:hover,.drop:focus-within{border-color:var(--c)}
+.drop strong{display:block;font-size:1.1rem}
+.drop span{color:var(--muted);font-size:.88rem}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+#file-card{display:none;background:var(--card);border-radius:var(--r);padding:12px;gap:12px;align-items:center;border:1px solid var(--line)}
+#file-card.show{display:flex}
+#thumb{width:76px;height:76px;border-radius:10px;background:#e6ecf3 center/cover no-repeat;flex:none;display:grid;place-items:center;font-weight:800;color:var(--muted)}
+#fname{font-weight:600;word-break:break-all}
+#fmeta{color:var(--muted);font-size:.88rem}
+#swap{margin-left:auto;border:0;background:none;color:var(--c);font:inherit;font-weight:600;cursor:pointer}
+.opts{display:none;margin-top:14px;background:var(--card);border-radius:var(--r);border:1px solid var(--line);padding:6px 16px}
+.opts.show{display:block}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row label{font-weight:600}
+.seg{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.seg button{border:1.5px solid var(--line);background:#fff;font:inherit;padding:8px 12px;border-radius:9px;cursor:pointer;color:var(--ink)}
+.seg button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+.step{display:flex;align-items:center;gap:12px}
+.step button{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--ink);background:#fff;font-size:1.3rem;cursor:pointer;line-height:1}
+.step output{min-width:24px;text-align:center;font-weight:800;font-size:1.1rem}
+.row input[type=text]{width:120px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font:inherit}
+#err{display:none;margin-top:12px;background:#fde8ee;color:#8a1236;padding:12px;border-radius:10px;font-weight:600}
+#err.show{display:block}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar div{max-width:480px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.total{font-size:.85rem;color:var(--muted);line-height:1.2}
+.total b{display:block;font-size:1.3rem;color:var(--ink)}
+.btn{flex:1;border:0;border-radius:12px;background:var(--ink);color:#fff;font:inherit;font-weight:800;font-size:1.05rem;padding:15px;cursor:pointer}
+.btn:disabled{background:#aab6c8;cursor:not-allowed}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+
+#offline{display:none;margin-bottom:14px;background:#fff6d6;color:#6b5200;padding:12px;border-radius:10px;font-weight:600;font-size:.92rem}
+#offline.show{display:block}
+.tick.bad{background:#d6244e}
+/* modal */
+.scrim{position:fixed;inset:0;background:rgba(20,33,61,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.scrim.show{display:flex}
+.sheet{background:var(--card);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.sheet h2{margin:0 0 4px;font-size:1.25rem}
+.amount{font-size:2.6rem;font-weight:800;letter-spacing:-.03em;margin:8px 0 2px}
+.sub{color:var(--muted);font-size:.9rem;margin:0 0 16px}
+.methods{display:grid;gap:8px;margin-bottom:16px}
+.methods label{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:11px;padding:12px;cursor:pointer;font-weight:600}
+.methods input:checked + span{color:var(--c)}
+.pane{display:none;text-align:center;padding:14px 0 6px}
+.pane.show{display:block}
+.ink{display:flex;gap:10px;justify-content:center;margin:10px 0 16px}
+.ink i{width:18px;height:18px;border-radius:50%;animation:bob .9s infinite ease-in-out}
+.ink i:nth-child(1){background:var(--c)}.ink i:nth-child(2){background:var(--m);animation-delay:.12s}
+.ink i:nth-child(3){background:var(--y);animation-delay:.24s}.ink i:nth-child(4){background:var(--k);animation-delay:.36s}
+@keyframes bob{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(-12px);opacity:1}}
+.tick{width:64px;height:64px;border-radius:50%;background:#1faa59;display:grid;place-items:center;margin:0 auto 12px;animation:pop .3s ease-out}
+.tick svg{width:34px;height:34px;stroke:#fff;stroke-width:4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+@keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
+.link{border:0;background:none;color:var(--muted);font:inherit;width:100%;padding:12px;margin-top:6px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.ink i,.sheet,.tick{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="drops" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div><h1>Print here</h1><p>Upload from your phone, collect at the counter.</p></div>
+  </header>
+
+  <div id="offline">The printer looks offline right now. You can still send your file. It will print when the printer is back.</div>
+
+  <div id="gate" style="display:none;margin-bottom:14px">
+    <div class="opts show" style="margin:0"><div class="row"><label for="code">Access code</label><input id="code" type="text" inputmode="numeric" autocomplete="off"></div></div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-photo" aria-selected="true">Photo</button>
+    <button role="tab" id="t-doc" aria-selected="false">Document</button>
+  </div>
+
+  <label class="drop" id="dz">
+    <strong id="dz-title">Choose a photo</strong>
+    <span id="dz-sub">Tap to take one or pick from your gallery</span>
+    <input type="file" id="file" accept="image/*">
+  </label>
+
+  <div id="file-card">
+    <div id="thumb"></div>
+    <div><div id="fname"></div><div id="fmeta"></div></div>
+    <button id="swap">Change</button>
+  </div>
+
+  <div class="opts" id="opts">
+    <div class="row"><label>Copies</label>
+      <div class="step"><button id="minus" aria-label="Fewer copies">−</button><output id="copies">1</output><button id="plus" aria-label="More copies">+</button></div></div>
+    <div class="row"><label>Colour</label>
+      <div class="seg" id="seg-color"><button data-v="1" aria-pressed="true">Colour</button><button data-v="0" aria-pressed="false">Black &amp; white</button></div></div>
+    <div class="row"><label>Paper</label>
+      <div class="seg" id="seg-paper"></div></div>
+    <div class="row" id="row-fit"><label>Image</label>
+      <div class="seg" id="seg-fit"><button data-v="fill" aria-pressed="true">Fill page</button><button data-v="fit" aria-pressed="false">Fit whole</button></div></div>
+    <div class="row" id="row-pages" style="display:none"><label for="pages">Pages</label><input id="pages" type="text" placeholder="all, or 1-3"></div>
+  </div>
+
+  <div id="err" role="alert"></div>
+</main>
+
+<div class="bar"><div>
+  <div class="total">Total<b>₹0.00</b></div>
+  <button class="btn" id="print" disabled>Print</button>
+</div></div>
+
+<!-- payment popup (mock: always ₹0.00) -->
+<div class="scrim" id="scrim" role="dialog" aria-modal="true" aria-labelledby="pay-h">
+  <div class="sheet">
+    <div class="pane show" id="p-confirm" style="text-align:left">
+      <h2 id="pay-h">Confirm payment</h2>
+      <div class="amount">₹0.00</div>
+      <p class="sub" id="pay-sum">Printing is free right now.</p>
+      <div class="methods">
+        <label><input type="radio" name="m" checked><span>UPI</span></label>
+        <label><input type="radio" name="m"><span>Card</span></label>
+        <label><input type="radio" name="m"><span>Cash at counter</span></label>
+      </div>
+      <button class="btn" style="width:100%" id="pay">Pay ₹0.00</button>
+      <button class="link" id="cancel">Cancel</button>
+    </div>
+    <div class="pane" id="p-load">
+      <div class="ink" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h2 id="load-h">Processing payment…</h2>
+      <p class="sub" id="load-s">Please don't close this page.</p>
+    </div>
+    <div class="pane" id="p-ok">
+      <div class="tick" id="tick"><svg viewBox="0 0 24 24"><path id="tick-p" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2 id="ok-h">Payment successful</h2>
+      <p class="sub" id="ok-s">Sending your file to the printer…</p>
+      <button class="btn" style="width:100%;display:none" id="again">Print something else</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const PAPERS = { photo: ['4x6', '5x7', 'A4'], doc: ['A4', 'Letter'] };
+const S = { mode: 'photo', doc: null, copies: 1, color: true, paper: '4x6', fit: 'fill', code: sessionStorage.getItem('code') || '' };
+const JSONH = { 'Content-Type': 'application/json' };
+let SB = null;
+
+function api(path, opts = {}) {
+  opts.headers = Object.assign({ 'x-access-code': S.code }, opts.headers || {});
+  return fetch(path, opts).then(async (r) => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+    return j;
+  });
+}
+const showErr = (m) => { const e = $('#err'); e.textContent = m || ''; e.classList.toggle('show', !!m); };
+
+fetch('/api/config').then((r) => r.json()).then((c) => {
+  if (c.needsCode) { $('#gate').style.display = 'block'; $('#code').value = S.code; }
+  if (!c.printerOnline) $('#offline').classList.add('show');
+  SB = window.supabase.createClient(c.supabaseUrl, c.anonKey);
+}).catch(() => showErr('Could not reach the server. Check your connection.'));
+$('#code').addEventListener('input', (e) => { S.code = e.target.value.trim(); sessionStorage.setItem('code', S.code); });
+
+function renderPapers() {
+  const box = $('#seg-paper'); box.innerHTML = '';
+  PAPERS[S.mode].forEach((p) => {
+    const b = document.createElement('button');
+    b.textContent = p === '4x6' ? '4×6 in' : p === '5x7' ? '5×7 in' : p;
+    b.dataset.v = p; b.setAttribute('aria-pressed', String(p === S.paper));
+    box.appendChild(b);
+  });
+}
+function setMode(m) {
+  S.mode = m; S.doc = null;
+  S.paper = PAPERS[m][0]; S.fit = m === 'photo' ? 'fill' : 'fit';
+  $('#t-photo').setAttribute('aria-selected', m === 'photo');
+  $('#t-doc').setAttribute('aria-selected', m === 'doc');
+  $('#file').accept = m === 'photo' ? 'image/*' : '.pdf,.doc,.docx,.odt,.rtf,.txt,.ppt,.pptx,.xls,.xlsx,image/*';
+  $('#dz-title').textContent = m === 'photo' ? 'Choose a photo' : 'Choose a document';
+  $('#dz-sub').textContent = m === 'photo' ? 'Tap to take one or pick from your gallery' : 'PDF, Word, Excel, PowerPoint or image';
+  $('#file').value = '';
+  $('#dz').style.display = 'block'; $('#file-card').classList.remove('show'); $('#opts').classList.remove('show');
+  $('#print').disabled = true; showErr('');
+  renderPapers();
+  document.querySelectorAll('#seg-fit button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S.fit)));
+}
+$('#t-photo').onclick = () => setMode('photo');
+$('#t-doc').onclick = () => setMode('doc');
+setMode('photo');
+
+function seg(sel, fn) {
+  $(sel).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    $(sel).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    fn(b.dataset.v);
+  });
+}
+seg('#seg-color', (v) => (S.color = v === '1'));
+seg('#seg-paper', (v) => (S.paper = v));
+seg('#seg-fit', (v) => (S.fit = v));
+$('#minus').onclick = () => { S.copies = Math.max(1, S.copies - 1); $('#copies').textContent = S.copies; };
+$('#plus').onclick = () => { S.copies = Math.min(20, S.copies + 1); $('#copies').textContent = S.copies; };
+$('#swap').onclick = () => $('#file').click();
+
+$('#file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  showErr('');
+  $('#print').disabled = true;
+  $('#fname').textContent = f.name; $('#fmeta').textContent = 'Uploading…';
+  $('#dz').style.display = 'none'; $('#file-card').classList.add('show');
+  const th = $('#thumb');
+  if (f.type.startsWith('image/')) { th.style.backgroundImage = `url(${URL.createObjectURL(f)})`; th.textContent = ''; }
+  else { th.style.backgroundImage = ''; th.textContent = (f.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4); }
+  try {
+    if (f.size > 25 * 1024 * 1024) throw new Error('File is too large (max 25 MB).');
+    if (!SB) throw new Error('Still loading. Try again in a second.');
+    const u = await api('/api/upload-url', { method: 'POST', headers: JSONH, body: JSON.stringify({ name: f.name }) });
+    const { error } = await SB.storage.from('uploads').uploadToSignedUrl(u.path, u.token, f);
+    if (error) throw new Error(error.message);
+    S.doc = { path: u.path, name: f.name, kind: u.kind, isPdf: /\.pdf$/i.test(f.name) };
+    $('#fmeta').textContent = u.kind === 'image' ? 'Image ready' : 'Document ready';
+    $('#opts').classList.add('show');
+    $('#row-fit').style.display = u.kind === 'image' ? 'flex' : 'none';
+    $('#row-pages').style.display = S.doc.isPdf ? 'flex' : 'none';
+    $('#print').disabled = false;
+  } catch (err) {
+    showErr(err.message); S.doc = null; $('#fmeta').textContent = 'Upload failed';
+  }
+});
+
+// ---- payment popup (mock: always ₹0.00) ----
+const pane = (id) => { document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('show', p.id === id)); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function setTick(ok) {
+  $('#tick').classList.toggle('bad', !ok);
+  $('#tick-p').setAttribute('d', ok ? 'M5 12.5l4.5 4.5L19 7.5' : 'M6 6l12 12M18 6L6 18');
+}
+
+$('#print').onclick = () => {
+  if (!S.doc) return;
+  $('#pay-sum').textContent = `${S.copies} cop${S.copies > 1 ? 'ies' : 'y'} · free right now`;
+  pane('p-confirm'); $('#again').style.display = 'none'; setTick(true);
+  $('#scrim').classList.add('show'); $('#pay').focus();
+};
+$('#cancel').onclick = () => $('#scrim').classList.remove('show');
+
+$('#pay').onclick = async () => {
+  pane('p-load');
+  $('#load-h').textContent = 'Processing payment…';
+  try {
+    const [pay] = await Promise.all([api('/api/pay', { method: 'POST', headers: JSONH, body: '{}' }), sleep(1400)]);
+    $('#load-h').textContent = 'Verifying…'; await sleep(1200);
+    const job = await api('/api/print', {
+      method: 'POST', headers: JSONH,
+      body: JSON.stringify({
+        path: S.doc.path, name: S.doc.name, paymentId: pay.paymentId, mode: S.mode, copies: S.copies,
+        color: S.color, paper: S.paper, fit: S.fit, pages: $('#pages').value.trim(),
+      }),
+    });
+    pane('p-ok'); setTick(true);
+    $('#ok-h').textContent = 'Payment successful'; $('#ok-s').textContent = 'Waiting for the printer…';
+    let finished = false;
+    for (let i = 0; i < 100; i++) {
+      await sleep(3000);
+      const j = await api('/api/job?id=' + job.jobId);
+      $('#ok-s').textContent = j.message;
+      if (j.status === 'printing') $('#ok-h').textContent = 'Printing';
+      if (j.status === 'done') { $('#ok-h').textContent = 'Printed'; finished = true; break; }
+      if (j.status === 'error') { setTick(false); $('#ok-h').textContent = 'Print failed'; finished = true; break; }
+    }
+    if (!finished) $('#ok-s').textContent = 'Your print is queued and will start when the printer is ready. You can close this page.';
+    $('#again').style.display = 'block';
+  } catch (err) {
+    $('#scrim').classList.remove('show'); showErr(err.message);
+  }
+};
+$('#again').onclick = () => { $('#scrim').classList.remove('show'); setMode(S.mode); };
+</script>
+</body>
+</html>
