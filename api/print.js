@@ -24,9 +24,12 @@ module.exports = handler('POST', async (req, res) => {
   if (!pay || !pay.length) return res.status(402).json({ error: 'Payment not completed.' });
 
   const ext = b.path.slice(b.path.lastIndexOf('.')).toLowerCase();
+  const isImg = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.tif', '.tiff'].includes(ext);
+  const frame = isImg && ['polaroid', 'instax_mini', 'instax_square'].includes(b.frame) ? b.frame : 'none';
   const options = {
-    mode: b.mode === 'photo' ? 'photo' : 'doc',
-    copies: Math.max(1, Math.min(20, parseInt(b.copies, 10) || 1)),
+    mode: frame !== 'none' || b.mode === 'photo' ? 'photo' : 'doc',
+    frame,
+    copies: Math.max(1, Math.min(frame !== 'none' ? 40 : 20, parseInt(b.copies, 10) || 1)),
     color: b.color !== false,
     paper: PAPERS.includes(b.paper) ? b.paper : 'A4',
     fit: b.fit === 'fill' ? 'fill' : 'fit',
@@ -36,7 +39,7 @@ module.exports = handler('POST', async (req, res) => {
   const { data: job, error } = await sb.from('jobs').insert({
     file_path: b.path,
     orig_name: String(b.name || '').slice(0, 120),
-    kind: ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.tif', '.tiff'].includes(ext) ? 'image' : 'doc',
+    kind: isImg ? 'image' : 'doc',
     options,
   }).select('id').single();
   if (error) throw error;

@@ -32,7 +32,7 @@ async function printPdf(file, opts) {
 
   if (isWin) {
     const { print } = require('pdf-to-printer');
-    const o = { copies, monochrome: !opts.color, scale: 'fit' };
+    const o = { copies, monochrome: !opts.color,    scale: opts.exact ? 'noscale' : 'fit' };
     if (opts.printer) o.printer = opts.printer;
     if (opts.pages) o.pages = opts.pages;
     // Only pass paper names Windows drivers reliably know.
@@ -46,7 +46,7 @@ async function printPdf(file, opts) {
   const args = [];
   if (opts.printer) args.push('-d', opts.printer);
   args.push('-n', String(copies));
-  args.push('-o', 'fit-to-page');
+     args.push('-o', opts.exact ? 'scaling=100' : 'fit-to-page');
   args.push('-o', opts.color ? 'print-color-mode=color' : 'print-color-mode=monochrome');
   if (opts.paper === 'A4' || opts.paper === 'Letter') args.push('-o', `media=${opts.paper}`);
   else if (opts.paper === '4x6') args.push('-o', 'media=' + (process.env.MEDIA_4X6 || 'Custom.4x6in'));

@@ -9,6 +9,7 @@ const sharp = require('sharp');
 const { PDFDocument } = require('pdf-lib');
 const { createClient } = require('@supabase/supabase-js');
 const printer = require('./printer');
+const { framedPdf } = require('./frames');
 
 const PRINTER_NAME = process.env.PRINTER_NAME || '';
 const SOFFICE = process.env.SOFFICE_PATH || 'soffice';
@@ -67,7 +68,10 @@ async function process_(job) {
     fs.writeFileSync(local, Buffer.from(await data.arrayBuffer()));
 
     let pdfPath = local;
-    if (job.kind === 'image') {
+    const framed = job.kind === 'image' && o.frame && o.frame !== 'none';
+    if (framed) {
+      pdfPath = await framedPdf(local, o.frame, o.paper, o.copies, TMP); made.push(pdfPath);
+    } else if (job.kind === 'image') {
       pdfPath = await imageToPdf(local, o.paper, o.fit, o.mode === 'photo'); made.push(pdfPath);
     } else if (ext !== '.pdf') {
       pdfPath = await officeToPdf(local); made.push(pdfPath);
@@ -77,7 +81,7 @@ async function process_(job) {
       if (pages > MAX_PAGES) throw new Error(`Too many pages (${pages}). Max is ${MAX_PAGES}.`);
     }
     await printer.printPdf(pdfPath, {
-      printer: PRINTER_NAME, copies: o.copies, color: o.color, paper: o.paper,
+      printer: PRINTER_NAME, copies: framed ? 1 : o.copies, color: o.color, paper: o.paper, exact: framed,
       pages: job.kind === 'image' ? '' : o.pages, photo: o.mode === 'photo',
     });
     await setJob(job.id, 'done', 'Printed! Collect it from the printer.');

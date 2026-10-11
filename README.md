@@ -134,3 +134,9 @@ To auto-start: `npm i -g pm2`, `pm2 start agent.js --name qrprint`, `pm2 save`, 
 | Prints but wrong photo size | Run `lpoptions -p Canon_G3730 -l` and set `MEDIA_4X6` / `MEDIA_5X7` in `agent/.env` to the names shown. |
 | Word files fail | Install LibreOffice on the agent device, or upload a PDF. |
 | Job stays "Waiting" | Agent offline or printer paused/out of paper; check CUPS with `lpstat -t`. |
+
+
+
+this is how this project is run locally
+cd agent 
+npm run printers
