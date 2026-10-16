@@ -11,6 +11,7 @@ const FRAMES = {
   polaroid:      { name: 'Polaroid',      w: 88, h: 107, iw: 79, ih: 79, x: 4.5, y: 4.5 },
   instax_mini:   { name: 'Instax Mini',   w: 54, h: 86,  iw: 46, ih: 62, x: 4,   y: 5 },
   instax_square: { name: 'Instax Square', w: 72, h: 86,  iw: 62, ih: 62, x: 5,   y: 5 },
+  passport:      { name: 'Passport',      w: 35, h: 45,  iw: 35, ih: 45, x: 0,   y: 0 },
 };
 
 const PAPER_MM = { A4: [210, 297], Letter: [215.9, 279.4], '4x6': [101.6, 152.4], '5x7': [127, 177.8] };
@@ -71,4 +72,40 @@ async function framedPdf(file, frameId, paper, copies, outDir) {
   return out;
 }
 
-module.exports = { FRAMES, PAPER_MM, layoutSheet, framedPdf };
+// Build ONE sheet from a layout made in the website editor:
+//   layout = { landscape: bool, items: [{ path, frame, x, y }] }   (x,y = top-left corner in mm)
+//   files  = { <storage path>: <local file> }
+async function layoutPdf(files, layout, paper, outDir) {
+  let [W, H] = PAPER_MM[paper] || PAPER_MM.A4;
+  if (layout.landscape) [W, H] = [H, W];
+  const pt = (mm) => (mm * 72) / 25.4;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([pt(W), pt(H)]);
+  const cache = new Map();
+  let drawn = 0;
+  for (const it of layout.items) {
+    const f = FRAMES[it.frame];
+    if (!f || !files[it.path]) continue;
+    const key = it.path + '|' + it.frame;
+    if (!cache.has(key)) {
+      const jpg = await sharp(files[it.path]).rotate()
+        .resize(Math.round((f.iw / 25.4) * 300), Math.round((f.ih / 25.4) * 300), { fit: 'cover', position: 'centre' })
+        .flatten({ background: '#ffffff' }).jpeg({ quality: 95 }).toBuffer();
+      cache.set(key, await pdf.embedJpg(jpg));
+    }
+    const x = clamp(Number(it.x), 0, W - f.w), y = clamp(Number(it.y), 0, H - f.h);
+    page.drawRectangle({
+      x: pt(x), y: pt(H - y - f.h), width: pt(f.w), height: pt(f.h),
+      color: rgb(1, 1, 1), borderColor: rgb(0.72, 0.72, 0.72), borderWidth: 0.4,
+    });
+    page.drawImage(cache.get(key), { x: pt(x + f.x), y: pt(H - y - f.y - f.ih), width: pt(f.iw), height: pt(f.ih) });
+    drawn++;
+  }
+  if (!drawn) throw new Error('The sheet has no photos on it.');
+  const out = path.join(outDir || os.tmpdir(), 'sheet-' + Date.now() + '.pdf');
+  fs.writeFileSync(out, await pdf.save());
+  return out;
+}
+
+module.exports = { FRAMES, PAPER_MM, layoutSheet, framedPdf, layoutPdf };

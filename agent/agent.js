@@ -9,7 +9,7 @@ const sharp = require('sharp');
 const { PDFDocument } = require('pdf-lib');
 const { createClient } = require('@supabase/supabase-js');
 const printer = require('./printer');
-const { framedPdf } = require('./frames');
+const { framedPdf, layoutPdf } = require('./frames');
 
 const PRINTER_NAME = process.env.PRINTER_NAME || '';
 const SOFFICE = process.env.SOFFICE_PATH || 'soffice';
@@ -57,19 +57,33 @@ async function setJob(id, status, message) {
   await sb.from('jobs').update({ status, message }).eq('id', id);
 }
 
+async function downloadTo(storagePath, dest) {
+  const { data, error } = await sb.storage.from('uploads').download(storagePath);
+  if (error) throw new Error('Download failed: ' + error.message);
+  fs.writeFileSync(dest, Buffer.from(await data.arrayBuffer()));
+}
+
 async function process_(job) {
   const o = job.options || {};
   const ext = path.extname(job.file_path).toLowerCase();
   const local = path.join(TMP, job.id + ext);
   const made = [local];
+  const stored = [job.file_path];   // files in storage to delete afterwards
   try {
-    const { data, error } = await sb.storage.from('uploads').download(job.file_path);
-    if (error) throw new Error('Download failed: ' + error.message);
-    fs.writeFileSync(local, Buffer.from(await data.arrayBuffer()));
+    await downloadTo(job.file_path, local);
 
     let pdfPath = local;
+    const layout = job.kind === 'image' && o.layout && Array.isArray(o.layout.items) && o.layout.items.length ? o.layout : null;
     const framed = job.kind === 'image' && o.frame && o.frame !== 'none';
-    if (framed) {
+    if (layout) {
+      // photo sheet from the website editor: several photos at exact positions
+      const files = {};
+      for (const p of [...new Set(layout.items.map((i) => i.path))]) {
+        const dest = path.join(TMP, 'L-' + p);
+        await downloadTo(p, dest); files[p] = dest; made.push(dest); stored.push(p);
+      }
+      pdfPath = await layoutPdf(files, layout, o.paper, TMP); made.push(pdfPath);
+    } else if (framed) {
       pdfPath = await framedPdf(local, o.frame, o.paper, o.copies, TMP); made.push(pdfPath);
     } else if (job.kind === 'image') {
       pdfPath = await imageToPdf(local, o.paper, o.fit, o.mode === 'photo'); made.push(pdfPath);
@@ -81,7 +95,7 @@ async function process_(job) {
       if (pages > MAX_PAGES) throw new Error(`Too many pages (${pages}). Max is ${MAX_PAGES}.`);
     }
     await printer.printPdf(pdfPath, {
-      printer: PRINTER_NAME, copies: framed ? 1 : o.copies, color: o.color, paper: o.paper, exact: framed,
+      printer: PRINTER_NAME, copies: framed && !layout ? 1 : o.copies, color: o.color, paper: o.paper, exact: framed || !!layout,
       pages: job.kind === 'image' ? '' : o.pages, photo: o.mode === 'photo',
     });
     await setJob(job.id, 'done', 'Printed! Collect it from the printer.');
@@ -91,7 +105,7 @@ async function process_(job) {
     await setJob(job.id, 'error', 'Print failed: ' + e.message);
   } finally {
     made.forEach((f) => fs.unlink(f, () => {}));
-    sb.storage.from('uploads').remove([job.file_path]).catch(() => {});
+    sb.storage.from('uploads').remove([...new Set(stored)]).catch(() => {});
   }
 }
 
