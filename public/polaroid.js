@@ -128,7 +128,7 @@
       position: absolute;
       background-position: center;
       background-repeat: no-repeat;
-      background-size: contain;
+      background-size: cover;
       pointer-events: none;
     }
 

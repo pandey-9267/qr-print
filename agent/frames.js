@@ -1,65 +1,64 @@
-
 /**
  * frames.js — Polaroid / Instax framed photo printing.
  * All dimensions are in millimetres.
  */
 
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const sharp = require('sharp');
-const { PDFDocument, rgb } = require('pdf-lib');
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const sharp = require("sharp");
+const { PDFDocument, rgb } = require("pdf-lib");
 
 // w,h = complete frame.
 // iw,ih = picture window.
 // x,y = picture window offset from frame's top-left corner.
 const FRAMES = {
   polaroid: {
-    name: 'Polaroid',
+    name: "Polaroid",
     w: 88.47,
     h: 107.52,
     iw: 76.81,
     ih: 78.94,
     x: 5.83,
-    y: 4.50
+    y: 4.5,
   },
 
   instax_mini: {
-    name: 'Instax Mini',
+    name: "Instax Mini",
     w: 54,
     h: 86,
     iw: 46,
     ih: 62,
     x: 4,
-    y: 5
+    y: 5,
   },
 
   instax_square: {
-    name: 'Instax Square',
+    name: "Instax Square",
     w: 72,
     h: 86,
     iw: 62,
     ih: 62,
     x: 5,
-    y: 5
+    y: 5,
   },
 
   passport: {
-    name: 'Passport',
+    name: "Passport",
     w: 35,
     h: 45,
     iw: 35,
     ih: 45,
     x: 0,
-    y: 0
-  }
+    y: 0,
+  },
 };
 
 const PAPER_MM = {
   A4: [210, 297],
   Letter: [215.9, 279.4],
-  '4x6': [101.6, 152.4],
-  '5x7': [127, 177.8]
+  "4x6": [101.6, 152.4],
+  "5x7": [127, 177.8],
 };
 
 // Work out how many frames fit on a sheet.
@@ -69,32 +68,26 @@ function layoutSheet(pw, ph, f) {
 
   let best = null;
 
-  for (const [W, H] of [[pw, ph], [ph, pw]]) {
-    const cols = Math.floor(
-      (W - 2 * M + G) / (f.w + G)
-    );
+  for (const [W, H] of [
+    [pw, ph],
+    [ph, pw],
+  ]) {
+    const cols = Math.floor((W - 2 * M + G) / (f.w + G));
 
-    const rows = Math.floor(
-      (H - 2 * M + G) / (f.h + G)
-    );
+    const rows = Math.floor((H - 2 * M + G) / (f.h + G));
 
     const per = cols * rows;
 
-    if (
-      per > 0 &&
-      (!best || per >= best.per * 1.5)
-    ) {
+    if (per > 0 && (!best || per >= best.per * 1.5)) {
       best = { W, H, cols, rows, per };
     }
   }
 
   if (!best) return null;
 
-  const gw =
-    best.cols * f.w + (best.cols - 1) * G;
+  const gw = best.cols * f.w + (best.cols - 1) * G;
 
-  const gh =
-    best.rows * f.h + (best.rows - 1) * G;
+  const gh = best.rows * f.h + (best.rows - 1) * G;
 
   const ox = (best.W - gw) / 2;
   const oy = (best.H - gh) / 2;
@@ -105,7 +98,7 @@ function layoutSheet(pw, ph, f) {
     for (let c = 0; c < best.cols; c++) {
       cells.push({
         x: ox + c * (f.w + G),
-        y: oy + r * (f.h + G)
+        y: oy + r * (f.h + G),
       });
     }
   }
@@ -114,7 +107,7 @@ function layoutSheet(pw, ph, f) {
     W: best.W,
     H: best.H,
     per: best.per,
-    cells
+    cells,
   };
 }
 
@@ -130,36 +123,27 @@ async function preparePhoto(file, f) {
   return sharp(file)
     .rotate()
     .resize(width, height, {
-      fit: 'contain',
-      position: 'centre',
-      background: '#ffffff'
+      fit: "cover",
+      position: "centre",
     })
-    .flatten({ background: '#ffffff' })
+    .flatten({ background: "#ffffff" })
     .jpeg({ quality: 95 })
     .toBuffer();
 }
 
 // Make a PDF with framed photos packed onto sheets.
-async function framedPdf(
-  file,
-  frameId,
-  paper,
-  copies,
-  outDir
-) {
+async function framedPdf(file, frameId, paper, copies, outDir) {
   const f = FRAMES[frameId];
 
   if (!f) {
-    throw new Error('Unknown frame style.');
+    throw new Error("Unknown frame style.");
   }
 
   const [pw, ph] = PAPER_MM[paper] || PAPER_MM.A4;
   const L = layoutSheet(pw, ph, f);
 
   if (!L) {
-    throw new Error(
-      `${f.name} frames do not fit on ${paper} paper.`
-    );
+    throw new Error(`${f.name} frames do not fit on ${paper} paper.`);
   }
 
   const pt = (mm) => (mm * 72) / 25.4;
@@ -169,16 +153,10 @@ async function framedPdf(
   const pdf = await PDFDocument.create();
   const img = await pdf.embedJpg(jpg);
 
-  let left = Math.max(
-    1,
-    Math.min(60, Number(copies) || 1)
-  );
+  let left = Math.max(1, Math.min(60, Number(copies) || 1));
 
   while (left > 0) {
-    const page = pdf.addPage([
-      pt(L.W),
-      pt(L.H)
-    ]);
+    const page = pdf.addPage([pt(L.W), pt(L.H)]);
 
     for (const c of L.cells) {
       if (left <= 0) break;
@@ -193,7 +171,7 @@ async function framedPdf(
         height: pt(f.h),
         color: rgb(1, 1, 1),
         borderColor: rgb(0.72, 0.72, 0.72),
-        borderWidth: 0.4
+        borderWidth: 0.4,
       });
 
       // Place the complete, uncropped image.
@@ -201,15 +179,12 @@ async function framedPdf(
         x: pt(c.x + f.x),
         y: pt(L.H - c.y - f.y - f.ih),
         width: pt(f.iw),
-        height: pt(f.ih)
+        height: pt(f.ih),
       });
     }
   }
 
-  const out = path.join(
-    outDir || os.tmpdir(),
-    'frame-' + Date.now() + '.pdf'
-  );
+  const out = path.join(outDir || os.tmpdir(), "frame-" + Date.now() + ".pdf");
 
   fs.writeFileSync(out, await pdf.save());
 
@@ -227,12 +202,7 @@ async function framedPdf(
  * x,y are top-left coordinates in mm.
  * files maps storage paths to local file paths.
  */
-async function layoutPdf(
-  files,
-  layout,
-  paper,
-  outDir
-) {
+async function layoutPdf(files, layout, paper, outDir) {
   let [W, H] = PAPER_MM[paper] || PAPER_MM.A4;
 
   if (layout.landscape) {
@@ -242,17 +212,11 @@ async function layoutPdf(
   const pt = (mm) => (mm * 72) / 25.4;
 
   const clamp = (v, lo, hi) =>
-    Math.max(
-      lo,
-      Math.min(hi, Number.isFinite(v) ? v : lo)
-    );
+    Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
 
   const pdf = await PDFDocument.create();
 
-  const page = pdf.addPage([
-    pt(W),
-    pt(H)
-  ]);
+  const page = pdf.addPage([pt(W), pt(H)]);
 
   const cache = new Map();
   let drawn = 0;
@@ -262,28 +226,17 @@ async function layoutPdf(
 
     if (!f || !files[it.path]) continue;
 
-    const key = it.path + '|' + it.frame;
+    const key = it.path + "|" + it.frame;
 
     if (!cache.has(key)) {
-      const jpg = await preparePhoto(
-        files[it.path],
-        f
-      );
+      const jpg = await preparePhoto(files[it.path], f);
 
       cache.set(key, await pdf.embedJpg(jpg));
     }
 
-    const x = clamp(
-      Number(it.x),
-      0,
-      W - f.w
-    );
+    const x = clamp(Number(it.x), 0, W - f.w);
 
-    const y = clamp(
-      Number(it.y),
-      0,
-      H - f.h
-    );
+    const y = clamp(Number(it.y), 0, H - f.h);
 
     // Complete white Polaroid card.
     page.drawRectangle({
@@ -293,7 +246,7 @@ async function layoutPdf(
       height: pt(f.h),
       color: rgb(1, 1, 1),
       borderColor: rgb(0.72, 0.72, 0.72),
-      borderWidth: 0.4
+      borderWidth: 0.4,
     });
 
     // Image window: full photo, without centre cropping.
@@ -301,22 +254,17 @@ async function layoutPdf(
       x: pt(x + f.x),
       y: pt(H - y - f.y - f.ih),
       width: pt(f.iw),
-      height: pt(f.ih)
+      height: pt(f.ih),
     });
 
     drawn++;
   }
 
   if (!drawn) {
-    throw new Error(
-      'The sheet has no photos on it.'
-    );
+    throw new Error("The sheet has no photos on it.");
   }
 
-  const out = path.join(
-    outDir || os.tmpdir(),
-    'sheet-' + Date.now() + '.pdf'
-  );
+  const out = path.join(outDir || os.tmpdir(), "sheet-" + Date.now() + ".pdf");
 
   fs.writeFileSync(out, await pdf.save());
 
@@ -328,5 +276,5 @@ module.exports = {
   PAPER_MM,
   layoutSheet,
   framedPdf,
-  layoutPdf
+  layoutPdf,
 };
