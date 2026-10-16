@@ -17,10 +17,10 @@ const FRAMES = {
     name: "Polaroid",
     w: 88.47,
     h: 107.52,
-    iw: 76.81,
-    ih: 78.94,
-    x: 5.83,
-    y: 4.5,
+    iw: 76.8,
+    ih: 76.8,
+    x: 5.84,
+    y: 5.84,
   },
 
   instax_mini: {
