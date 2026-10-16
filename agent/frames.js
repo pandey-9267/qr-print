@@ -1,3 +1,4 @@
+
 /**
  * frames.js — Polaroid / Instax framed photo printing.
  * All dimensions are in millimetres.
@@ -18,9 +19,9 @@ const FRAMES = {
     w: 88.47,
     h: 107.52,
     iw: 76.8,
-    ih: 76.8,
-    x: 5.84,
-    y: 5.84,
+    ih: 78.94,
+    x: 5.835,
+    y: 4.5,
   },
 
   instax_mini: {
@@ -73,9 +74,7 @@ function layoutSheet(pw, ph, f) {
     [ph, pw],
   ]) {
     const cols = Math.floor((W - 2 * M + G) / (f.w + G));
-
     const rows = Math.floor((H - 2 * M + G) / (f.h + G));
-
     const per = cols * rows;
 
     if (per > 0 && (!best || per >= best.per * 1.5)) {
@@ -86,7 +85,6 @@ function layoutSheet(pw, ph, f) {
   if (!best) return null;
 
   const gw = best.cols * f.w + (best.cols - 1) * G;
-
   const gh = best.rows * f.h + (best.rows - 1) * G;
 
   const ox = (best.W - gw) / 2;
@@ -113,8 +111,8 @@ function layoutSheet(pw, ph, f) {
 
 /**
  * Prepare a photo for the picture window.
- * contain = show the entire photo without cropping.
- * White space fills any unused area.
+ * contain = preserve the entire photo without cropping.
+ * White space fills unused parts of the picture window.
  */
 async function preparePhoto(file, f) {
   const width = Math.round((f.iw / 25.4) * 300);
@@ -123,8 +121,9 @@ async function preparePhoto(file, f) {
   return sharp(file)
     .rotate()
     .resize(width, height, {
-      fit: "cover",
+      fit: "contain",
       position: "centre",
+      background: "#ffffff",
     })
     .flatten({ background: "#ffffff" })
     .jpeg({ quality: 95 })
@@ -147,7 +146,6 @@ async function framedPdf(file, frameId, paper, copies, outDir) {
   }
 
   const pt = (mm) => (mm * 72) / 25.4;
-
   const jpg = await preparePhoto(file, f);
 
   const pdf = await PDFDocument.create();
@@ -174,7 +172,7 @@ async function framedPdf(file, frameId, paper, copies, outDir) {
         borderWidth: 0.4,
       });
 
-      // Place the complete, uncropped image.
+      // Place the complete image inside the picture window.
       page.drawImage(img, {
         x: pt(c.x + f.x),
         y: pt(L.H - c.y - f.y - f.ih),
@@ -184,7 +182,10 @@ async function framedPdf(file, frameId, paper, copies, outDir) {
     }
   }
 
-  const out = path.join(outDir || os.tmpdir(), "frame-" + Date.now() + ".pdf");
+  const out = path.join(
+    outDir || os.tmpdir(),
+    "frame-" + Date.now() + ".pdf"
+  );
 
   fs.writeFileSync(out, await pdf.save());
 
@@ -215,7 +216,6 @@ async function layoutPdf(files, layout, paper, outDir) {
     Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
 
   const pdf = await PDFDocument.create();
-
   const page = pdf.addPage([pt(W), pt(H)]);
 
   const cache = new Map();
@@ -230,15 +230,13 @@ async function layoutPdf(files, layout, paper, outDir) {
 
     if (!cache.has(key)) {
       const jpg = await preparePhoto(files[it.path], f);
-
       cache.set(key, await pdf.embedJpg(jpg));
     }
 
     const x = clamp(Number(it.x), 0, W - f.w);
-
     const y = clamp(Number(it.y), 0, H - f.h);
 
-    // Complete white Polaroid card.
+    // Complete white frame with a thin grey cutting border.
     page.drawRectangle({
       x: pt(x),
       y: pt(H - y - f.h),
@@ -249,7 +247,7 @@ async function layoutPdf(files, layout, paper, outDir) {
       borderWidth: 0.4,
     });
 
-    // Image window: full photo, without centre cropping.
+    // Use the same image window and uncropped fitting as the preview.
     page.drawImage(cache.get(key), {
       x: pt(x + f.x),
       y: pt(H - y - f.y - f.ih),
@@ -264,7 +262,10 @@ async function layoutPdf(files, layout, paper, outDir) {
     throw new Error("The sheet has no photos on it.");
   }
 
-  const out = path.join(outDir || os.tmpdir(), "sheet-" + Date.now() + ".pdf");
+  const out = path.join(
+    outDir || os.tmpdir(),
+    "sheet-" + Date.now() + ".pdf"
+  );
 
   fs.writeFileSync(out, await pdf.save());
 

@@ -4,16 +4,16 @@
   if (typeof S === 'undefined' || typeof renderPreview !== 'function') return;
 
   // All dimensions are in mm.
-  // Keep these dimensions in sync with agent/frames.js.
+  // These MUST match agent/frames.js.
   const FRAMES = {
     polaroid: {
       name: 'Polaroid',
       w: 88.47,
       h: 107.52,
       iw: 76.8,
-      ih: 76.8,
-      x: 5.84,
-      y: 5.84
+      ih: 78.94,
+      x: 5.835,
+      y: 4.5
     },
     instax_mini: {
       name: 'Instax Mini',
@@ -128,7 +128,8 @@
       position: absolute;
       background-position: center;
       background-repeat: no-repeat;
-      background-size: cover;
+      background-size: contain;
+      background-color: #fff;
       pointer-events: none;
     }
 
@@ -589,7 +590,7 @@
       const w = document.createElement('div');
       w.className = 'sw';
 
-      // Image window: show the complete image without cropping.
+      // Match the PDF image window and show the full photo.
       w.style.cssText = `
         left: ${f.x / f.w * 100}%;
         top: ${f.y / f.h * 100}%;
@@ -599,7 +600,7 @@
         background-size: contain;
         background-position: center;
         background-repeat: no-repeat;
-        background-color: white;
+        background-color: #ffffff;
         filter: ${S.color ? 'none' : 'grayscale(1)'};
       `;
 
