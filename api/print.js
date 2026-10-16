@@ -1,6 +1,8 @@
 const { sb, guard, handler, PAPERS } = require('./_lib');
 
 const DAILY_JOB_LIMIT = parseInt(process.env.DAILY_JOB_LIMIT, 10) || 100;
+const FRAME_IDS = ['polaroid', 'instax_mini', 'instax_square', 'passport'];
+const IMG_PATH = /^[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif|tif|tiff)$/;
 
 module.exports = handler('POST', async (req, res) => {
   if (!guard(req, res)) return;
@@ -25,11 +27,27 @@ module.exports = handler('POST', async (req, res) => {
 
   const ext = b.path.slice(b.path.lastIndexOf('.')).toLowerCase();
   const isImg = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.tif', '.tiff'].includes(ext);
-  const frame = isImg && ['polaroid', 'instax_mini', 'instax_square'].includes(b.frame) ? b.frame : 'none';
+  const frame = isImg && FRAME_IDS.includes(b.frame) ? b.frame : 'none';
+
+  // photo sheet made in the editor: several photos, each at an x,y position (mm)
+  let layout = null;
+  if (frame !== 'none' && b.layout && Array.isArray(b.layout.items)) {
+    const items = b.layout.items.slice(0, 40)
+      .map((i) => ({
+        path: String((i && i.path) || ''),
+        frame: FRAME_IDS.includes(i && i.frame) ? i.frame : frame,
+        x: Math.round((Number(i && i.x) || 0) * 100) / 100,
+        y: Math.round((Number(i && i.y) || 0) * 100) / 100,
+      }))
+      .filter((i) => IMG_PATH.test(i.path));
+    if (items.length) layout = { landscape: !!b.layout.landscape, items };
+  }
+
   const options = {
     mode: frame !== 'none' || b.mode === 'photo' ? 'photo' : 'doc',
     frame,
-    copies: Math.max(1, Math.min(frame !== 'none' ? 40 : 20, parseInt(b.copies, 10) || 1)),
+    layout, // null for a normal print
+    copies: Math.max(1, Math.min(frame !== 'none' && !layout ? 40 : 20, parseInt(b.copies, 10) || 1)),
     color: b.color !== false,
     paper: PAPERS.includes(b.paper) ? b.paper : 'A4',
     fit: b.fit === 'fill' ? 'fill' : 'fit',
@@ -38,7 +56,7 @@ module.exports = handler('POST', async (req, res) => {
 
   const { data: job, error } = await sb.from('jobs').insert({
     file_path: b.path,
-    orig_name: String(b.name || '').slice(0, 120),
+    orig_name: layout ? `Photo sheet (${layout.items.length} photos)` : String(b.name || '').slice(0, 120),
     kind: isImg ? 'image' : 'doc',
     options,
   }).select('id').single();
