@@ -201,7 +201,10 @@
       const c = document.createElement('div');
       c.className = 'sc' + (it.id === sh.sel ? ' sel' : ''); c.dataset.id = it.id; place(c, it, W, H);
       const w = document.createElement('div'); w.className = 'sw';
-      w.style.cssText = `left:${f.x / f.w * 100}%;top:${f.y / f.h * 100}%;width:${f.iw / f.w * 100}%;height:${f.ih / f.h * 100}%;background-image:url(${ph.url});filter:${S.color ? 'none' : 'grayscale(1)'}`;
+      
+      w.style.cssText = `left:${f.x / f.w * 100}%; top:${f.y / f.h * 100}%; width:${f.iw / f.w * 100}%; height:${f.ih / f.h * 100}%;  background-image:url("${ph.url}");  background-size:contain;  background-position:center;  background-repeat:no-repeat;  background-color:#fff;  filter:${S.color ? 'none' : 'grayscale(1)'};
+`;
+
       c.appendChild(w); layer.appendChild(c); attachDrag(c, it, W, H);
     });
     gv = document.createElement('div'); gv.className = 'gd'; gv.style.cssText = 'left:50%;top:0;bottom:0;width:1px';
