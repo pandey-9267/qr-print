@@ -1,4 +1,3 @@
-
 /**
  * frames.js — Polaroid / Instax framed photo printing.
  * All dimensions are in millimetres.
@@ -111,17 +110,18 @@ function layoutSheet(pw, ph, f) {
 
 /**
  * Prepare a photo for the picture window.
- * contain = preserve the entire photo without cropping.
- * White space fills unused parts of the picture window.
+ * fit = "fit"  : preserve the entire photo without cropping (default).
+ *               White space fills unused parts of the picture window.
+ * fit = "fill" : fill the whole picture window and crop the edges.
  */
-async function preparePhoto(file, f) {
+async function preparePhoto(file, f, fit = "fit") {
   const width = Math.round((f.iw / 25.4) * 300);
   const height = Math.round((f.ih / 25.4) * 300);
 
   return sharp(file)
     .rotate()
     .resize(width, height, {
-      fit: "contain",
+      fit: fit === "fill" ? "cover" : "contain",
       position: "centre",
       background: "#ffffff",
     })
@@ -197,6 +197,7 @@ async function framedPdf(file, frameId, paper, copies, outDir) {
  *
  * layout = {
  *   landscape: boolean,
+ *   fit: "fit" | "fill",     // "Photo in frame" choice on the website
  *   items: [{ path, frame, x, y }]
  * }
  *
@@ -209,6 +210,8 @@ async function layoutPdf(files, layout, paper, outDir) {
   if (layout.landscape) {
     [W, H] = [H, W];
   }
+
+  const fit = layout.fit === "fill" ? "fill" : "fit";
 
   const pt = (mm) => (mm * 72) / 25.4;
 
@@ -226,10 +229,10 @@ async function layoutPdf(files, layout, paper, outDir) {
 
     if (!f || !files[it.path]) continue;
 
-    const key = it.path + "|" + it.frame;
+    const key = it.path + "|" + it.frame + "|" + fit;
 
     if (!cache.has(key)) {
-      const jpg = await preparePhoto(files[it.path], f);
+      const jpg = await preparePhoto(files[it.path], f, fit);
       cache.set(key, await pdf.embedJpg(jpg));
     }
 
@@ -247,7 +250,7 @@ async function layoutPdf(files, layout, paper, outDir) {
       borderWidth: 0.4,
     });
 
-    // Use the same image window and uncropped fitting as the preview.
+    // Same picture window and same fit rule as the website preview.
     page.drawImage(cache.get(key), {
       x: pt(x + f.x),
       y: pt(H - y - f.y - f.ih),
