@@ -40,7 +40,7 @@ module.exports = handler('POST', async (req, res) => {
         y: Math.round((Number(i && i.y) || 0) * 100) / 100,
       }))
       .filter((i) => IMG_PATH.test(i.path));
-    if (items.length) layout = { landscape: !!b.layout.landscape, items };
+      if (items.length) layout = { landscape: !!b.layout.landscape, fit: b.layout.fit === 'fill' ? 'fill' : 'fit', items };
   }
 
   const options = {
