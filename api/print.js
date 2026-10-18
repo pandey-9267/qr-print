@@ -1,7 +1,7 @@
 const { sb, guard, handler, PAPERS } = require('./_lib');
 
 const DAILY_JOB_LIMIT = parseInt(process.env.DAILY_JOB_LIMIT, 10) || 100;
-const FRAME_IDS = ['polaroid', 'instax_mini', 'instax_square', 'passport'];
+const FRAME_IDS = ['polaroid', 'instax_mini', 'instax_square', 'passport', 'grid4'];
 const IMG_PATH = /^[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif|tif|tiff)$/;
 
 module.exports = handler('POST', async (req, res) => {

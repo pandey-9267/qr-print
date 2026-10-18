@@ -13,8 +13,9 @@
   };
   const PAPER_MM = { A4: [210, 297], Letter: [215.9, 279.4], '4x6': [101.6, 152.4], '5x7': [127, 177.8] };
   const MAX_ITEMS = 40, MAX_PHOTOS = 12, EDGE = 4, GAP = 3, MARGIN = 6;
+  const GRID_MARGIN = 10, GRID_GAP = 5;   // '4 Photos' page: 1 cm border, 0.5 cm gap between photos
 
-  const fresh = () => ({ base: null, photos: {}, items: [], sel: null, landscape: false, paper: null });
+  const fresh = () => ({ base: null, photos: {}, items: [], order: [], sel: null, landscape: false, paper: null });
   S.frame = 'none';
   S.sheet = fresh();
   let uid = 0;
@@ -45,7 +46,8 @@
     + '<button data-v="polaroid" aria-pressed="false">Polaroid</button>'
     + '<button data-v="instax_mini" aria-pressed="false">Instax Mini</button>'
     + '<button data-v="instax_square" aria-pressed="false">Instax Sq.</button>'
-    + '<button data-v="passport" aria-pressed="false">Passport</button></div>';
+    + '<button data-v="passport" aria-pressed="false">Passport</button>'
+    + '<button data-v="grid4" aria-pressed="false">4 Photos</button></div>';
   copiesRow.parentNode.insertBefore(row, copiesRow);
 
   // ---------- 2) editor layer + controls ----------
@@ -68,7 +70,24 @@
   document.body.appendChild(multi);
 
   // ---------- helpers ----------
-  const FR = (it) => FRAMES[it.frame] || FRAMES.polaroid;
+  // '4 Photos': a 2 x 2 page. Each photo fills a cell; 1 cm border all round, 0.5 cm between photos.
+  function gridCell() {
+    const [W, H] = dims();
+    const w = (W - 2 * GRID_MARGIN - GRID_GAP) / 2, h = (H - 2 * GRID_MARGIN - GRID_GAP) / 2;
+    return { name: '4 Photos', w, h, iw: w, ih: h, x: 0, y: 0 };
+  }
+  const FR = (it) => (it.frame === 'grid4' ? gridCell() : (FRAMES[it.frame] || FRAMES.polaroid));
+  // the 4 cells are filled from a list of up to 4 different photos, repeating if there are fewer (1 photo = 4 copies)
+  function rebuildGrid() {
+    const sh = S.sheet; if (!sh.order.length) return;
+    const f = gridCell(), keep = sh.items.findIndex((i) => i.id === sh.sel);
+    sh.items = [0, 1, 2, 3].map((i) => {
+      const it = newItem(sh.order[i % sh.order.length], 'grid4');
+      it.x = GRID_MARGIN + (i % 2) * (f.w + GRID_GAP); it.y = GRID_MARGIN + Math.floor(i / 2) * (f.h + GRID_GAP);
+      return it;
+    });
+    sh.sel = sh.items[Math.max(0, Math.min(3, keep))].id;
+  }
   const dims = () => { const d = PAPER_MM[S.paper] || PAPER_MM.A4; return S.sheet.landscape ? [d[1], d[0]] : [d[0], d[1]]; };
   const selItem = () => S.sheet.items.find((i) => i.id === S.sheet.sel) || null;
   const newItem = (path, frame) => ({ id: ++uid, path, frame, x: 0, y: 0 });
@@ -118,11 +137,11 @@
     // a new file was chosen: start a fresh sheet with that photo
     if (!S.doc || S.doc.kind !== 'image') return;
     if (S.sheet.base !== S.doc.path) {
-      S.sheet = fresh(); S.sheet.base = S.doc.path;
+      S.sheet = fresh(); S.sheet.base = S.doc.path; S.sheet.order = [S.doc.path];
       if (S.doc.preview) S.sheet.photos[S.doc.path] = { url: S.doc.preview.url, w: S.doc.preview.w, h: S.doc.preview.h };
     }
     if (!S.sheet.items.length && S.sheet.photos[S.doc.path] && S.frame !== 'none') {
-      const it = newItem(S.doc.path, S.frame); S.sheet.items.push(it); S.sheet.sel = it.id; arrange();
+      if (S.frame === 'grid4') { rebuildGrid(); } else { const it = newItem(S.doc.path, S.frame); S.sheet.items.push(it); S.sheet.sel = it.id; arrange(); }
     }
   }
 
@@ -137,9 +156,13 @@
     S.frame = v; setPressed(v);
     if (v !== 'none') {
       if (was === 'none') S.paper = 'A4';                       // sheets default to A4
+      if (v === 'grid4') {                                       // photos used so far fill the 4 cells
+        const used = [...new Set(S.sheet.items.map((i) => i.path))].slice(0, 4);
+        S.sheet.order = used.length ? used : (S.doc ? [S.doc.path] : []);
+      }
       S.sheet.items.forEach((i) => { i.frame = v; });
       S.sheet.paper = null;                                      // forces a re-arrange for the new size
-      if (was !== v) setFit(v === 'passport' ? 'fill' : 'fit');  // default: never cut the photo
+      if (was !== v) setFit(v === 'passport' || v === 'grid4' ? 'fill' : 'fit');  // whole photo by default; 4-photo page and passport fill
       relabelFit(true);
     } else {
       setFit('fill'); relabelFit(false);
@@ -176,7 +199,9 @@
   }
   function attachDrag(c, it, W, H) {
     c.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); c.setPointerCapture(e.pointerId); select(it.id);
+      e.preventDefault(); select(it.id);
+      if (S.frame === 'grid4') return;                           // the 4 cells stay in place
+      c.setPointerCapture(e.pointerId);
       const sx = e.clientX, sy = e.clientY, ox = it.x, oy = it.y, f = FR(it);
       const k = $('#paper').clientWidth / W;                          // pixels per mm
       const move = (ev) => {
@@ -202,7 +227,8 @@
   }
   function drawSheet() {
     const sh = S.sheet;
-    if (sh.paper !== S.paper) { sh.paper = S.paper; arrange(); }
+    if (S.frame === 'grid4') { sh.paper = S.paper; rebuildGrid(); }
+    else if (sh.paper !== S.paper) { sh.paper = S.paper; arrange(); }
     const [W, H] = dims();
     const paper = $('#paper'), nopv = $('#nopv');
     paper.style.display = 'block'; nopv.style.display = 'none';
@@ -228,9 +254,9 @@
     layer.appendChild(gv); layer.appendChild(gh);
 
     const n = sh.items.length;
-    note.textContent = `${n} photo${n === 1 ? '' : 's'} on a ${PAPER_NAME[S.paper]} sheet${sh.landscape ? ' (sideways)' : ''}. Drag a photo to move it. Tap to select, then use Centre, Duplicate or Remove. `
+    note.textContent = `${n} photo${n === 1 ? '' : 's'} on a ${PAPER_NAME[S.paper]} sheet${sh.landscape ? ' (sideways)' : ''}. ${S.frame === 'grid4' ? 'Four photos fill the page: 1 cm border, 0.5 cm gap between photos. Use Add photos to choose up to 4 different photos. ' : 'Drag a photo to move it. Tap to select, then use Centre, Duplicate or Remove. '}`
       + (S.fit === 'fill' ? 'Photos fill the window, so edges that do not fit are cropped. ' : 'Each photo is shown whole, nothing is cut off. ')
-      + `${S.copies} sheet${S.copies > 1 ? 's' : ''} will print. Cut along the thin grey lines.`;
+      + `${S.copies} sheet${S.copies > 1 ? 's' : ''} will print. ` + (S.frame === 'grid4' ? 'Cut along the gaps between the photos.' : 'Cut along the thin grey lines.');
     updateButtons(); checkFit();
   }
 
@@ -245,7 +271,9 @@
       d.x = Math.min(W - EDGE - f.w, it.x + 8); d.y = Math.min(H - EDGE - f.h, it.y + 8);
       sh.items.push(d); sh.sel = d.id;
     }
-    if (a === 'del' && it) {
+    if (a === 'del' && it && S.frame === 'grid4') {
+      if (sh.order.length > 1) sh.order = sh.order.filter((p) => p !== it.path);
+    } else if (a === 'del' && it) {
       const i = sh.items.indexOf(it); sh.items.splice(i, 1);
       sh.sel = sh.items.length ? sh.items[Math.min(i, sh.items.length - 1)].id : null;
     }
@@ -258,7 +286,7 @@
       }
       arrange();
     }
-    if (a === 'rotate') { sh.landscape = !sh.landscape; arrange(); }
+    if (a === 'rotate') { sh.landscape = !sh.landscape; if (S.frame !== 'grid4') arrange(); }
     drawSheet();
   });
 
@@ -285,10 +313,15 @@
         const info = await imgSize(URL.createObjectURL(f));
         if (!info) throw new Error(f.name + ' could not be read.');
         S.sheet.photos[u.path] = info;
-        const it = newItem(u.path, S.frame); S.sheet.items.push(it); S.sheet.sel = it.id; added++;
+        if (S.frame === 'grid4') {
+          if (S.sheet.order.length >= 4) { showErr('The 4-photo page holds up to 4 different photos.'); break; }
+          S.sheet.order.push(u.path); added++;
+        } else {
+          const it = newItem(u.path, S.frame); S.sheet.items.push(it); S.sheet.sel = it.id; added++;
+        }
       } catch (err) { showErr(err.message); }
     }
-    if (added) { arrange(); S.sheet.paper = S.paper; }
+    if (added) { if (S.frame !== 'grid4') arrange(); S.sheet.paper = S.paper; }
     refreshAll();
   });
 
@@ -300,7 +333,11 @@
     ensureBase();
     const sheetMode = isPhoto && S.frame !== 'none' && S.doc.preview;
     bar.style.display = isPhoto && S.doc.preview ? 'flex' : 'none';
-    bar.querySelectorAll('button').forEach((b) => { if (b.dataset.a !== 'add') b.style.display = sheetMode ? '' : 'none'; });
+    bar.querySelectorAll('button').forEach((b) => {
+      if (b.dataset.a === 'add') return;
+      const hide = !sheetMode || (S.frame === 'grid4' && ['centre', 'dup', 'arrange', 'fill'].includes(b.dataset.a));
+      b.style.display = hide ? 'none' : '';
+    });
     if (sheetMode) return drawSheet();
     layer.style.display = 'none'; warn.style.display = 'none';
     const art = $('#art'); if (art) art.style.display = 'block';
