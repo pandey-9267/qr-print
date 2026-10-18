@@ -54,6 +54,18 @@ const FRAMES = {
   },
 };
 
+// "4 Photos" page: 2 x 2 photos that fill the page.
+// 1 cm border on every side, 0.5 cm gap between the photos.
+const GRID_MARGIN = 10;
+const GRID_GAP = 5;
+
+function gridCell(W, H) {
+  const w = (W - 2 * GRID_MARGIN - GRID_GAP) / 2;
+  const h = (H - 2 * GRID_MARGIN - GRID_GAP) / 2;
+
+  return { name: "4 Photos", w, h, iw: w, ih: h, x: 0, y: 0 };
+}
+
 const PAPER_MM = {
   A4: [210, 297],
   Letter: [215.9, 279.4],
@@ -223,9 +235,11 @@ async function layoutPdf(files, layout, paper, outDir) {
 
   const cache = new Map();
   let drawn = 0;
+  let gridIndex = 0;
 
   for (const it of layout.items) {
-    const f = FRAMES[it.frame];
+    const isGrid = it.frame === "grid4";
+    const f = isGrid ? gridCell(W, H) : FRAMES[it.frame];
 
     if (!f || !files[it.path]) continue;
 
@@ -236,19 +250,28 @@ async function layoutPdf(files, layout, paper, outDir) {
       cache.set(key, await pdf.embedJpg(jpg));
     }
 
-    const x = clamp(Number(it.x), 0, W - f.w);
-    const y = clamp(Number(it.y), 0, H - f.h);
+    let x = clamp(Number(it.x), 0, W - f.w);
+    let y = clamp(Number(it.y), 0, H - f.h);
 
-    // Complete white frame with a thin grey cutting border.
-    page.drawRectangle({
-      x: pt(x),
-      y: pt(H - y - f.h),
-      width: pt(f.w),
-      height: pt(f.h),
-      color: rgb(1, 1, 1),
-      borderColor: rgb(0.72, 0.72, 0.72),
-      borderWidth: 0.4,
-    });
+    if (isGrid) {
+      // The 4 cells are fixed: left to right, top to bottom.
+      if (gridIndex > 3) continue;
+
+      x = GRID_MARGIN + (gridIndex % 2) * (f.w + GRID_GAP);
+      y = GRID_MARGIN + Math.floor(gridIndex / 2) * (f.h + GRID_GAP);
+      gridIndex++;
+    } else {
+      // Complete white frame with a thin grey cutting border.
+      page.drawRectangle({
+        x: pt(x),
+        y: pt(H - y - f.h),
+        width: pt(f.w),
+        height: pt(f.h),
+        color: rgb(1, 1, 1),
+        borderColor: rgb(0.72, 0.72, 0.72),
+        borderWidth: 0.4,
+      });
+    }
 
     // Same picture window and same fit rule as the website preview.
     page.drawImage(cache.get(key), {
